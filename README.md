@@ -15,6 +15,8 @@ Plan y seguimiento para la **Maratón Elche-Alicante** (28 de noviembre de 2027,
 
 La fuente de verdad es la hoja de Claude **“Planning maratón noviembre 2027”**. `data/plan.json` es una copia para que la página funcione fuera de Claude (por ejemplo en GitHub Pages).
 
+Web: https://gonfa1999.github.io/RoadToMaraton
+
 ## Cómo funciona la página
 
 | Función | Abierta en claude.ai | En GitHub Pages / local |
