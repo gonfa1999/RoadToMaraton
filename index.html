@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Road to Maratón</title>
-<meta name="claude:search" content="Panel de entrenamiento para una maratón en pestañas: resumen con gráfica de 47 semanas, lista de semanas con km previstos y hechos, ritmos con calculadora y objetivo ajustable, y carreras sincronizadas desde Strava. Permite apuntar km y notas por semana. Estilo sobrio de cuaderno de entrenamiento: fondo claro, tipografía condensada tipo señal de carretera y naranja solo para lo hecho.">
+<meta name="claude:search" content="Panel de entrenamiento para una maratón en pestañas: resumen con gráfica de 47 semanas, lista de semanas con km previstos y hechos, ritmos con calculadora y objetivo ajustable, y carreras sincronizadas desde Strava. Compara cada sesión prevista con la carrera hecha y dibuja la tendencia de km acumulados y de ritmo. Permite apuntar km y notas por semana. Estilo sobrio de cuaderno de entrenamiento: fondo claro, tipografía condensada tipo señal de carretera y naranja solo para lo hecho.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -95,6 +95,22 @@ nav button:hover:not([aria-selected=true]){color:var(--ink)}
 .stats div:first-child{border-left:0;padding-left:0}
 @media(max-width:700px){.stats div:nth-child(3){border-left:0;padding-left:0}.stats div:nth-child(n+3){border-top:1px solid var(--line)}}
 .stats b{display:block;font:700 34px/1.05 "Barlow Condensed",sans-serif}.stats span{font-size:14px;color:var(--mute)}
+
+/* sesiones */
+.sess{display:grid;margin-top:14px;border-top:1px solid var(--line)}
+.ses{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.5fr) 104px;gap:2px 16px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.ses small{display:block;font-size:14px;color:var(--mute);line-height:1.35}
+.ses .st{justify-self:end;font-size:14px;font-weight:600;padding:2px 9px;border-radius:2px;background:var(--soft);white-space:nowrap}
+.ses .st.ok{background:var(--orS)}.ses .st.no{background:none;box-shadow:inset 0 0 0 1px var(--mute)}
+.ses .st.pe{background:none;color:var(--mute);padding-right:0}
+@media(max-width:700px){.ses{grid-template-columns:minmax(0,1fr) auto}.ses .a{order:1}.ses .st{order:2}.ses .p{order:3}.ses .h{order:4;text-align:right}.ses .p:last-child{grid-column:1/-1}}
+.wbody .ses{grid-template-columns:minmax(0,1fr) auto}.wbody .ses .a{order:1}.wbody .ses .st{order:2}.wbody .ses .p{order:3}.wbody .ses .h{order:4;text-align:right}
+
+/* tendencia */
+.plot{position:relative;margin-top:12px}.plot svg{display:block;width:100%;height:230px;touch-action:pan-y}
+.plot text{fill:var(--mute);font:13px Barlow,sans-serif}.plot text.v{fill:var(--ink);font-weight:600}
+.plot .tip{top:0;transform:none}
+.find{font-weight:600;margin:6px 0 0}
 
 /* mes a mes */
 .months{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 24px}
@@ -212,7 +228,16 @@ html{scroll-padding-top:70px}
    </div>
    <div class="panel" id="detail" aria-live="polite"></div>
   </div>
+  <div class="panel" style="margin-top:20px">
+   <div class="phead" style="margin:0"><h2 id="sesTitle">Sesión a sesión</h2><span class="note" id="sesSum"></span></div>
+   <div id="sesBox"></div>
+   <p class="note" style="margin:12px 0 0">La hoja fija los km de la semana y de la tirada larga; el resto (≈) es un reparto orientativo. Si cambias una sesión de día dentro de la semana, cuenta igual. En las sesiones de calidad no se valora el ritmo, porque la media mezcla calentamiento y pausas.</p>
+  </div>
   <div class="stats" id="stats"></div>
+  <div class="grid2" style="margin-top:28px">
+   <div class="panel"><h3>Km acumulados</h3><p class="find" id="cumFind"></p><div class="plot" id="cum"><svg role="img" aria-label="Km acumulados previstos y hechos por semana"></svg><div class="tip"></div></div><div class="legend"><span style="--c:var(--planD)">Previsto</span><span style="--c:var(--or)">Hecho</span></div></div>
+   <div class="panel"><h3>Ritmo de tus carreras</h3><p class="find" id="paceFind"></p><div class="plot" id="pt"><svg role="img" aria-label="Ritmo medio de cada carrera y mediana de cada mes"></svg><div class="tip"></div></div><div class="legend"><span style="--c:var(--or)">Cada carrera</span><span style="--c:var(--ink)">Mediana del mes</span><span style="--c:var(--soft)">Rango suave</span></div><p class="note" style="margin:8px 0 0">Más arriba, más rápido. Una vez empiece el plan, la mediana deja fuera las sesiones de calidad y las competiciones; antes las incluye todas.</p></div>
+  </div>
   <div class="phead" style="margin-top:26px"><h3>Mes a mes</h3><span class="note">Toca un mes para ver sus semanas</span></div>
   <div class="months" id="months"></div>
   <p class="status" id="srcStatus">Cargando el plan…</p>
@@ -349,6 +374,89 @@ const kmDone=w=>{const s=w.km_hechos,l=local["s"+w.semana]?.km;if(s!=null&&s!=="
 const curIdx=()=>{const m=iso(monday(today));const W=plan.semanas;let i=W.findIndex(w=>w.lunes===m);if(i<0)i=W.findIndex(w=>w.lunes>m);return i<0?W.length-1:i};
 const started=()=>today>=pd(plan.semanas[0].lunes);
 
+/* ---------- sesiones: previsto frente a hecho ---------- */
+const DAYS=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+function sessionsOf(w){
+ const rest=Math.max(0,w.km-w.tirada),easyQ=/^todo suave/i.test(w.calidad||""),mixLong=/tirada/i.test(w.calidad||"");
+ const race=w.tipo==="Carrera"&&plan.carreras.find(c=>c.fecha>=w.lunes&&c.fecha<=iso(addDays(pd(w.lunes),6)));
+ return[{d:0,n:"Carrera corta + gimnasio",km:rest/6,easy:true},{d:1,n:"Rodaje suave",km:rest/3,easy:true},
+  {d:2,n:easyQ?"Rodaje suave":"Calidad",sub:w.calidad,km:rest/3,easy:easyQ,hard:!easyQ},{d:3,n:"Carrera corta + gimnasio",km:rest/6,easy:true},
+  race?{d:(pd(race.fecha).getDay()+6)%7,n:race.nombre,km:race.km,fix:true,hard:true}:{d:6,n:"Tirada larga",km:+w.tirada,fix:true,long:true,easy:!mixLong}];
+}
+/* Reparte los días corridos entre las sesiones: pesa la distancia y, menos, el día */
+function matchWeek(w){
+ const S=sessionsOf(w),by={};
+ for(const a of strava.runs){const k=a.start_local.slice(0,10);if(iso(monday(pd(k)))!==w.lunes)continue;const x=by[k]??={date:k,d:(pd(k).getDay()+6)%7,km:0,t:0,n:0};x.km+=+a.summary?.distance||0;x.t+=+a.summary?.moving_time||0;x.n++}
+ const R=Object.values(by).filter(x=>x.km>.5);let best={c:Infinity};
+ const go=(i,used,c,pick)=>{if(c>=best.c)return;if(i===S.length){best={c,pick:[...pick]};return}
+  R.forEach((r,j)=>{if(!used.has(j)){used.add(j);go(i+1,used,c+Math.abs(Math.log(r.km/Math.max(S[i].km,1)))+.3*Math.abs(r.d-S[i].d),[...pick,j]);used.delete(j)}});
+  go(i+1,used,c+(S[i].fix?2.2:1.6),[...pick,-1])};
+ go(0,new Set(),0,[]);
+ const used=new Set(best.pick);
+ return{S:S.map((s,i)=>({...s,run:R[best.pick[i]]||null})),extra:R.filter((_,j)=>!used.has(j)).sort((a,b)=>a.d-b.d)};
+}
+function paceNote(s){
+ if(!s.easy||!s.run?.t)return"";const r=plan.ritmos.find(x=>(s.long?/tirada/i:/suave/i).test(x.tipo));if(!r)return"";
+ const[a,b]=rangeOf(r.ritmo),p=s.run.t/s.run.km;return p<a-3?`más rápido que ${r.ritmo}`:p>(b||a)+3?`más lento que ${r.ritmo}`:"en el ritmo previsto";
+}
+function weekState(w){const e=iso(addDays(pd(w.lunes),6)),t=iso(today);return e<t?"past":w.lunes>t?"future":"now"}
+function sessionRows(w){
+ const st=weekState(w),{S,extra}=matchWeek(w),known=strava.ok;
+ const done=x=>`${fmt(x.km)} km a ${hms(x.t/x.km)}`;
+ return`<div class="sess">${S.map(s=>{const p=s.run?Math.round(s.run.km/s.km*100):0;
+  const[c,l]=s.run?(p>=90?["ok","Hecha"]:["",p+" %"]):!known&&st!=="future"?["pe","Sin datos"]:st==="past"?["no","No hecha"]:["pe","Pendiente"];
+  const pn=paceNote(s),mv=s.run&&s.run.d!==s.d?`el ${DAYS[s.run.d].toLowerCase()}`:"";
+  return`<div class="ses"><div class="a"><b>${DAYS[s.d]}</b><small>${esc(s.n)}${s.sub&&s.sub!=="Todo suave"?": "+esc(s.sub):""}</small></div><div class="p">${s.fix?"":"≈ "}${fmt(s.km,s.fix?1:0)} km</div><div class="h">${s.run?`<b>${done(s.run)}</b><small>${[mv,pn].filter(Boolean).join(", ")}</small>`:""}</div><span class="st ${c}">${l}</span></div>`}).join("")}${extra.map(x=>`<div class="ses"><div class="a"><b>${DAYS[x.d]}</b><small>Fuera del plan</small></div><div class="p">–</div><div class="h"><b>${done(x)}</b></div><span class="st">Extra</span></div>`).join("")}</div>`;
+}
+function renderSessions(){
+ const w=plan.semanas[sel],st=weekState(w);$("#sesTitle").textContent=`Semana ${w.semana}, sesión a sesión`;
+ const n=matchWeek(w).S.filter(s=>s.run).length;
+ $("#sesSum").textContent=!strava.ok&&st!=="future"?"Falta leer Strava":st==="future"?`Empieza el ${dShort(w.lunes)}`:`${n} de 5 sesiones corridas`;
+ $("#sesBox").innerHTML=sessionRows(w);
+}
+
+/* ---------- tendencia ---------- */
+const PL={h:230,l:44,r:14,t:16,b:26};let hits={};
+function frame(id){const s=$("#"+id+" svg"),W=s.clientWidth;s.setAttribute("viewBox",`0 0 ${W} ${PL.h}`);return{s,W,x0:PL.l,x1:W-PL.r,y0:PL.h-PL.b,y1:PL.t}}
+function renderCum(){
+ const f=frame("cum");if(!f.W)return;const W=plan.semanas;let a=0,b=0;const ci=curIdx(),on=started();
+ const P=W.map((w,i)=>{a+=+w.km||0;b+=kmDone(w)?.v||0;return{w,p:a,h:on&&i<=ci?b:null}});
+ const mx=Math.ceil(a/500)*500,X=i=>f.x0+(i+1)/W.length*(f.x1-f.x0),Y=v=>f.y0-v/mx*(f.y0-f.y1);
+ const path=k=>`M${f.x0} ${f.y0}`+P.map((q,i)=>q[k]==null?"":`L${X(i).toFixed(1)} ${Y(q[k]).toFixed(1)}`).join("");
+ let g="";for(let v=0;v<=mx;v+=500)g+=`<line x1="${f.x0}" x2="${f.x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${f.x0-8}" y="${Y(v)+4}" text-anchor="end">${fmt(v,0)}</text>`;
+ [1,12,24,36,47].forEach(n=>{if(n<=W.length)g+=`<text x="${X(n-1)}" y="${PL.h-6}" text-anchor="${n===47?"end":"middle"}">S${n}</text>`});
+ f.s.innerHTML=g+`<path d="${path("p")}" fill="none" stroke="var(--planD)" stroke-width="2"/>`+(on?`<path d="${path("h")}" fill="none" stroke="var(--or)" stroke-width="2.5"/><circle cx="${X(ci)}" cy="${Y(P[ci].h)}" r="4.5" fill="var(--or)" stroke="var(--panel)" stroke-width="2"/>`:"");
+ hits.cum=P.map((q,i)=>({x:X(i),t:`Semana ${q.w.semana}: ${fmt(q.p,0)} km previstos${q.h!=null?", "+fmt(q.h,0)+" hechos":""}`}));
+ const L=W.filter(w=>weekState(w)==="past");
+ const dif=Math.round(L.reduce((s,w)=>s+(kmDone(w)?.v||0)-w.km,0));
+ $("#cumFind").textContent=!on?`Empieza a contar el ${dShort(W[0].lunes)}.`:!L.length?"Primera semana en marcha.":!strava.ok&&!L.some(kmDone)?"Sin datos de km todavía.":Math.abs(dif)<3?"Vas al día con el plan.":`Llevas ${fmt(Math.abs(dif),0)} km ${dif>0?"más":"menos"} de lo previsto en las semanas cerradas.`;
+}
+const median=v=>{v=[...v].sort((a,b)=>a-b);const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2};
+function renderPaceTrend(){
+ const f=frame("pt");if(!f.W)return;
+ if(!strava.runs.length){f.s.innerHTML="";hits.pt=[];$("#paceFind").textContent=strava.ok?"Sin carreras en el periodo.":"Aparece cuando se lee Strava.";return}
+ const hard=new Set();for(const w of plan.semanas)if(weekState(w)!=="future")for(const s of matchWeek(w).S)if(s.hard&&s.run)hard.add(s.run.date);
+ const D=strava.runs.filter(a=>a.summary?.avg_pace&&a.summary.distance>=2).map(a=>({a,k:a.start_local.slice(0,10),p:a.summary.avg_pace})).reverse();
+ const sv=plan.ritmos.find(x=>/suave/i.test(x.tipo)),[ea,eb]=sv?rangeOf(sv.ritmo):[335,370];
+ const lo=Math.floor((Math.min(ea,...D.map(d=>d.p))-5)/30)*30,hi=Math.ceil((Math.max(eb,...D.map(d=>d.p))+5)/30)*30;
+ const t0=pd(D[0].k.slice(0,7)+"-01"),t1=addDays(today,3),X=d=>f.x0+(d-t0)/(t1-t0)*(f.x1-f.x0),Y=p=>f.y1+(p-lo)/(hi-lo)*(f.y0-f.y1);
+ let g=`<rect x="${f.x0}" width="${f.x1-f.x0}" y="${Y(ea)}" height="${Y(eb)-Y(ea)}" fill="var(--soft)"/>`;
+ const step=hi-lo>150?60:30;for(let v=lo;v<=hi;v+=step)g+=`<line x1="${f.x0}" x2="${f.x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${f.x0-8}" y="${Y(v)+4}" text-anchor="end">${hms(v)}</text>`;
+ const M={};for(const d of D)(M[d.k.slice(0,7)]??=[]).push(d);const ks=Object.keys(M).sort(),every=Math.ceil(ks.length/(f.W<420?5:8));let last=null,seg="";
+ ks.forEach((k,i)=>{const a=pd(k+"-01"),b=new Date(a.getFullYear(),a.getMonth()+1,1),xa=X(a),xb=Math.min(X(b),f.x1);
+  if((ks.length-1-i)%every===0)g+=`<text x="${(xa+xb)/2}" y="${PL.h-6}" text-anchor="middle">${a.toLocaleDateString("es-ES",{month:"short"}).replace(".","")}</text>`;
+  const e=M[k].filter(d=>!hard.has(d.k)).map(d=>d.p);if(e.length>=2){const m=median(e);last={k,m,a};seg+=`<line x1="${xa+3}" x2="${xb-3}" y1="${Y(m)}" y2="${Y(m)}" stroke="var(--ink)" stroke-width="2.5"/>`}});
+ f.s.innerHTML=g+D.map(d=>`<circle cx="${X(pd(d.k))}" cy="${Y(d.p)}" r="4" fill="${hard.has(d.k)?"var(--panel)":"var(--or)"}" stroke="${hard.has(d.k)?"var(--or)":"var(--panel)"}" stroke-width="1.5"/>`).join("")+seg;
+ hits.pt=D.map(d=>({x:X(pd(d.k)),y:Y(d.p),t:`${dShort(d.k)}: ${fmt(d.a.summary.distance)} km a ${hms(d.p)} /km${hard.has(d.k)?", calidad":""}`}));
+ $("#paceFind").textContent=last?`${last.a.toLocaleDateString("es-ES",{month:"long"}).replace(/^./,c=>c.toUpperCase())}: ${hms(last.m)} /km de mediana, ${last.m<ea-3?"más rápido que":last.m>eb+3?"más lento que":"dentro de"} tu rango suave (${sv?.ritmo}).`:"";
+}
+for(const id of["cum","pt"]){const box=$("#"+id),tp=box.querySelector(".tip");
+ const mv=e=>{const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let b=null,m=1e9;for(const h of hits[id]||[]){const d=Math.hypot(h.x-x,h.y==null?0:h.y-y);if(d<m){m=d;b=h}}
+  if(!b)return;tp.textContent=b.t;tp.style.opacity=1;tp.style.left=Math.max(0,Math.min(r.width-tp.offsetWidth,b.x-tp.offsetWidth/2))+"px";tp.style.top=(b.y==null?0:b.y>60?b.y-44:b.y+12)+"px"};
+ box.addEventListener("pointermove",mv);box.addEventListener("pointerdown",mv);box.addEventListener("pointerleave",()=>tp.style.opacity=0)}
+const trend=()=>{if(plan){renderCum();renderPaceTrend()}};
+const trendRO=new ResizeObserver(trend);trendRO.observe($("#cum"));
+
 /* ---------- resumen ---------- */
 function renderHeader(){
  const W=plan.semanas;
@@ -372,7 +480,7 @@ $("#chart").addEventListener("pointerover",e=>{const b=e.target.closest(".bar");
  const r=b.getBoundingClientRect(),c=$("#chart").getBoundingClientRect();tip.style.left=Math.min(Math.max(r.left-c.left+r.width/2,80),c.width-80)+"px";tip.style.top=(r.top-c.top)+"px";tip.style.opacity=1});
 $("#chart").addEventListener("pointerleave",()=>tip.style.opacity=0);
 $("#chart").addEventListener("click",e=>{const b=e.target.closest(".bar");if(b)selectWeek(+b.dataset.i)});
-function selectWeek(i){sel=Math.max(0,Math.min(plan.semanas.length-1,i));renderChart();renderDetail()}
+function selectWeek(i){sel=Math.max(0,Math.min(plan.semanas.length-1,i));renderChart();renderDetail();renderSessions()}
 function renderDetail(){
  const W=plan.semanas,ci=curIdx(),w=W[sel],k=kmDone(w),p=k?Math.round(k.v/w.km*100):0,nt=local["s"+w.semana]?.notas;
  const lbl=sel===ci&&started()?"Esta semana":sel===ci?"Primera semana":sel<ci?"Semana pasada":"Más adelante";
@@ -418,7 +526,7 @@ function renderCards(){
   return`${mh}<div class="wcard ${i===ci&&started()?"now":i<ci?"past":""}"><button class="wsum" data-open="${i}" aria-expanded="${o}">
    <span class="num">${esc(w.semana)}</span><span><b>${dShort(w.lunes)}</b> <span class="tag ${esc(w.tipo)}">${esc(w.tipo)}</span><br><span class="q">${esc(w.calidad)}</span></span>
    <span class="km">${k?fmt(k.v)+" / ":""}${esc(w.km)} km</span><span class="pb"><i style="width:${p}%"></i></span></button>
-   ${o?`<div class="wbody"><div>Tirada larga: <b>${esc(w.tirada)} km</b> el domingo</div>${k?`<div class="src">Hechos según ${k.src}</div>`:""}${w.notas?`<div>${esc(w.notas)}</div>`:""}${nt?`<div><b>Tu nota:</b> ${esc(nt)}</div>`:""}
+   ${o?`<div class="wbody">${sessionRows(w)}${k?`<div class="src">Hechos según ${k.src}</div>`:""}${w.notas?`<div>${esc(w.notas)}</div>`:""}${nt?`<div><b>Tu nota:</b> ${esc(nt)}</div>`:""}
    <div class="acts" style="justify-content:flex-start"><button class="pri sm" data-edit="${i}">Apuntar km y notas</button><button class="sm" data-goto="${i}">Ver en el resumen</button></div></div>`:""}</div>`}).join("")||`<p class="note">No hay semanas con este filtro.</p>`;
 }
 $("#cards").addEventListener("click",e=>{const o=e.target.closest("[data-open]");if(o){const i=+o.dataset.open;open.has(i)?open.delete(i):open.add(i);renderCards();$(`[data-open="${i}"]`)?.focus();return}
@@ -469,7 +577,7 @@ function errMsg(e,who){const c=e?.code;
  return`No he podido leer ${who} (${c||e?.message||"error"}).`}
 async function loadStrava(mcp,refresh){
  const st=$("#stravaStatus");st.className="status";st.textContent="Leyendo Strava…";$("#stravaBtn").disabled=true;
- const first=pd(plan.semanas[0].lunes),start=today<first?addDays(monday(today),-49):first;
+ const first=pd(plan.semanas[0].lunes),start=addDays(first,-126);
  const runs=[];let after=null,pages=0;const c={staleTime:600000,gcTime:3600000};if(refresh)c.refresh=true;
  try{do{const inp={range_start:iso(start)+"T00:00:00",range_end:iso(today)+"T23:59:59",first:100,use_preferred_units:true};if(after)inp.after=after;
    const r=await mcp.callTool("Strava","list_activities",inp,{cache:c});const p=r.payload||{};
@@ -485,7 +593,7 @@ async function loadStrava(mcp,refresh){
 function renderStrava(){
  if(!strava.ok)return;
  const byL=Object.fromEntries(plan.semanas.map(w=>[w.lunes,w]));
- const keys=Object.keys(strava.weeks).sort().reverse();
+ const pre=!started(),keys=Object.keys(strava.weeks).filter(k=>pre||byL[k]).sort().reverse().slice(0,pre?8:99);
  const mx=Math.max(...keys.map(k=>Math.max(strava.weeks[k].km,+(byL[k]?.km||0))),1);
  $("#sbars").innerHTML=keys.map(k=>{const s=strava.weeks[k],w=byL[k];
   return`<button class="sb" data-w="${k}" aria-pressed="${stravaWeek===k}"><span>${w?"S"+esc(w.semana)+", ":""}${dShort(k)}</span><span class="t"><i style="width:${s.km/mx*100}%"></i>${w?`<u style="left:${w.km/mx*100}%"></u>`:""}</span><span>${fmt(s.km)}</span></button>`}).join("")||`<p class="note">Sin carreras en el periodo.</p>`;
@@ -518,7 +626,7 @@ $("#dlgForm").addEventListener("submit",async e=>{e.preventDefault();if(!db)retu
  catch(err){$("#dlgHint").textContent="No se ha guardado: "+(err?.message||err)}finally{$("#dlgSave").disabled=false}});
 
 /* ---------- arranque ---------- */
-function renderAll(){renderHeader();renderChart();renderDetail();renderStats();renderMonths();renderCards();renderStrava()}
+function renderAll(){renderHeader();renderChart();renderDetail();renderSessions();trend();renderStats();renderMonths();renderCards();renderStrava()}
 async function start(){
  showTab(location.hash.slice(1));
  try{plan=await (await fetch("data/plan.json")).json()}catch(e){$("#srcStatus").textContent="No se pudo cargar el plan.";return}

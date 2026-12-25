@@ -24,6 +24,7 @@ Web: https://gonfa1999.github.io/RoadToMaraton
 | Plan y progreso | Lee la hoja en directo | Usa `data/plan.json` |
 | Apuntar km y notas | Se guardan en la página (base de datos del artefacto) | Solo lectura |
 | Calculadora de ritmos | Sí | Sí |
+| Sesión a sesión y ritmo por carrera | Compara el plan con tus carreras de Strava | Solo muestra lo previsto |
 | Strava | Lee tus carreras con tu conector (solo lectura) | No disponible |
 
 Los km hechos se muestran por prioridad: hoja → apuntados en la página → suma de Strava.
